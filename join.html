@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Apply to join YESMR Massage & Wellness as a male masseur or therapist. Applications open across India for applicants aged 18 and above.">
+<title>Join YESMR | Masseur & Therapist Application</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="nav">
+<a class="brand" href="index.html#home"><img src="assets/yesmr-logo.png" alt="YESMR logo"><span>YESMR<small>MASSAGE & WELLNESS</small></span></a>
+<nav><a href="index.html#services">Services</a><a href="index.html#therapists">Therapists</a><a href="join.html" aria-current="page">Join Us</a><a class="nav-cta" href="index.html#book">Book Now</a></nav>
+</header>
+<main>
+<section class="hero"><div class="hero-copy"><p class="eyebrow">GROW WITH YESMR</p><h1>Build your journey<br><em>with YESMR.</em></h1><p>Apply to join our professional wellness network. Applications are open across India for adult male applicants, including beginners.</p><a class="btn" href="#join-application">APPLY NOW</a></div><div class="hero-art"><div class="hero-image-caption"><span>JOIN THE YESMR NETWORK</span><b>Professional care.<br>New opportunities.</b></div></div></section>
+<section class="section join" id="join-application"><div class="section-head"><p class="eyebrow">GROW WITH YESMR</p><h2>Join as a Masseur / Therapist</h2><p>Applications are open across India for adult male applicants, including beginners. Applying does not guarantee selection or activation.</p></div><form id="application-form" class="form-grid"><label>Full name<input name="full_name" required></label><label>Phone / WhatsApp<input name="phone" type="tel" required></label><label>Age<input name="age" type="number" min="18" required></label><label>City<input name="city" required></label><label>State<input name="state" required></label><label>Experience<select name="experience_level"><option>Beginner / 0 years</option><option>1–2 years</option><option>3–5 years</option><option>5+ years</option></select></label><label class="wide">Preferred service areas / regions<input name="service_regions" required></label><label class="wide">Specialities / therapies<input name="specialities" required></label><label>Languages<input name="languages"></label><label>Service type<select name="service_type"><option>Doorstep</option><option>Private room</option><option>Both</option></select></label><label>Availability days / hours<input name="availability"></label><label>Profile photo (optional)<input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label><label class="wide consent-check"><span><input name="male_adult" type="checkbox" required> I confirm that I am a male applicant aged 18 or above.</span></label><label class="wide">Short introduction<textarea name="intro" rows="3"></textarea></label><button class="btn wide" type="submit">SEND APPLICATION</button></form><div id="application-result" aria-live="polite"></div></section>
+</main>
+<footer><a class="brand" href="index.html#home"><img src="assets/yesmr-logo.png" alt=""><span>YESMR<small>MASSAGE & WELLNESS</small></span></a><p>Massage & Wellness Services</p><p>Bookings & enquiries: <a href="https://wa.me/917747837757">+91 7747837757</a></p><a href="admin.html">Admin</a><small>© YESMR Massage & Wellness</small></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

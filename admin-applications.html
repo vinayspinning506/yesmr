@@ -114,6 +114,7 @@
           regions: a.service_regions,
           service_type: a.service_type || 'Doorstep',
           photo_url: null,
+          photos: [],
           active: false,
         };
         if (a.photo_path) {
@@ -128,6 +129,7 @@
             if (!upErr) {
               const { data: u } = client.storage.from('therapist-photos').getPublicUrl(path);
               row.photo_url = u.publicUrl;
+              row.photos = [u.publicUrl];
             }
           }
         }

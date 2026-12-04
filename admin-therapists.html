@@ -33,10 +33,10 @@
           <option>Both</option>
         </select>
       </label>
-      <label class="span-all">Therapist photo
-        <input name="photo" type="file" accept="image/png,image/jpeg,image/webp" required>
+      <label class="span-all">Therapist photos (select one or more)
+        <input name="photos" type="file" accept="image/png,image/jpeg,image/webp" multiple required>
       </label>
-      <button class="btn span-all" type="submit">UPLOAD PHOTO &amp; ADD PROFILE</button>
+      <button class="btn span-all" type="submit">UPLOAD PHOTOS &amp; ADD PROFILE</button>
     </form>
     <div id="therapist-form-message" aria-live="polite" style="margin-top:10px;color:var(--gold2)"></div>
   </section>
@@ -55,31 +55,68 @@
 (async () => {
   if (!(await requireAuth())) return;
 
+  /* ── helpers ─────────────────────────────────────────────── */
+  function tPhotos(t) {
+    const arr = Array.isArray(t.photos) && t.photos.length ? t.photos : t.photo_url ? [t.photo_url] : [];
+    return arr;
+  }
+
+  async function uploadFile(file, therapistId) {
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace('jpeg', 'jpg');
+    const path = `therapists/${therapistId || 'new'}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await client.storage
+      .from('therapist-photos')
+      .upload(path, file, { upsert: true, contentType: file.type });
+    if (error) throw error;
+    const { data: u } = client.storage.from('therapist-photos').getPublicUrl(path);
+    return u.publicUrl;
+  }
+
+  async function syncPhotos(therapistId, photos) {
+    const photoUrl = photos.length ? photos[0] : null;
+    const { error } = await client.from('therapists')
+      .update({ photos, photo_url: photoUrl })
+      .eq('id', therapistId);
+    if (error) alert(error.message);
+  }
+
+  /* ── load & render list ─────────────────────────────────── */
   async function loadTherapists() {
     const { data, error } = await client
       .from('therapists')
       .select('*')
       .order('created_at', { ascending: false });
 
-    $('#therapists-admin').innerHTML = error
-      ? esc(error.message)
-      : (data || []).map(t => `
+    if (error) { $('#therapists-admin').textContent = error.message; return; }
+
+    $('#therapists-admin').innerHTML = (data || []).map(t => {
+      const photos = tPhotos(t);
+      const thumbs = photos.map((url, i) => `
+        <div class="admin-photo-thumb">
+          <img src="${esc(url)}" alt="Photo ${i + 1}">
+          <button class="thumb-remove" type="button" data-remove-photo="${t.id}" data-photo-url="${esc(url)}" aria-label="Remove photo">×</button>
+          ${i === 0 ? '<span class="thumb-cover-badge">Cover</span>' : ''}
+        </div>`).join('');
+
+      return `
         <article class="admin-record therapist-admin-record">
-          ${t.photo_url
-            ? `<img class="admin-thumb" src="${esc(t.photo_url)}" alt="">`
-            : '<div class="admin-thumb photo-placeholder">NO PHOTO</div>'}
+          <div class="admin-photo-grid">
+            ${thumbs || '<div class="admin-thumb photo-placeholder">NO PHOTOS</div>'}
+          </div>
           <div>
             <b>${esc(t.display_name)}</b>
             <p>${esc(t.regions)} · ${esc(t.service_type)} · ${t.active ? 'Active' : 'Inactive'}</p>
-            <label class="photo-replace">Replace photo
-              <input type="file" accept="image/*" data-replace-photo="${t.id}">
+            <label class="photo-replace">Add more photos
+              <input type="file" accept="image/*" multiple data-add-photos="${t.id}">
             </label>
             <button class="text-btn" data-toggle-therapist="${t.id}" data-active="${!t.active}">${t.active ? 'Deactivate' : 'Activate'}</button>
             <button class="text-btn" data-delete-therapist="${t.id}">Delete</button>
+            ${t.phone ? `<a class="text-btn" href="${wa(t.phone, 'Hello ' + t.display_name + ', this is YESMR admin.')}" target="_blank">WhatsApp</a>` : ''}
           </div>
-        </article>`).join('') || 'No profiles yet.';
+        </article>`;
+    }).join('') || 'No profiles yet.';
 
-    /* toggle active */
+    /* ── bind: toggle active ──────────────────────────────── */
     document.querySelectorAll('[data-toggle-therapist]').forEach(b => {
       b.onclick = async () => {
         const activating = b.dataset.active === 'true';
@@ -100,7 +137,7 @@
       };
     });
 
-    /* delete */
+    /* ── bind: delete ─────────────────────────────────────── */
     document.querySelectorAll('[data-delete-therapist]').forEach(b => {
       b.onclick = async () => {
         if (confirm('Delete this profile?')) {
@@ -110,67 +147,74 @@
       };
     });
 
-    /* replace photo */
-    document.querySelectorAll('[data-replace-photo]').forEach(input => {
+    /* ── bind: add more photos ────────────────────────────── */
+    document.querySelectorAll('[data-add-photos]').forEach(input => {
       input.onchange = async () => {
-        const file = input.files[0];
-        if (!file) return;
-        const path = `therapists/${input.dataset.replacePhoto}/${crypto.randomUUID()}.${file.name.split('.').pop()}`;
-        const { error: upErr } = await client.storage
-          .from('therapist-photos')
-          .upload(path, file, { upsert: true, contentType: file.type });
-        if (upErr) { alert(upErr.message); return; }
-        const { data: u } = client.storage.from('therapist-photos').getPublicUrl(path);
-        const { error } = await client
-          .from('therapists')
-          .update({ photo_url: u.publicUrl })
-          .eq('id', input.dataset.replacePhoto);
-        if (error) alert(error.message);
+        const files = Array.from(input.files);
+        if (!files.length) return;
+        const tid = input.dataset.addPhotos;
+        const t = data.find(x => x.id === tid);
+        const existing = tPhotos(t);
+        try {
+          const urls = await Promise.all(files.map(f => uploadFile(f, tid)));
+          const updated = [...existing, ...urls];
+          await syncPhotos(tid, updated);
+        } catch (err) { alert(err.message); }
+        loadTherapists();
+      };
+    });
+
+    /* ── bind: remove individual photo ────────────────────── */
+    document.querySelectorAll('[data-remove-photo]').forEach(btn => {
+      btn.onclick = async () => {
+        const tid = btn.dataset.removePhoto;
+        const urlToRemove = btn.dataset.photoUrl;
+        const t = data.find(x => x.id === tid);
+        const existing = tPhotos(t);
+        const updated = existing.filter(u => u !== urlToRemove);
+        await syncPhotos(tid, updated);
         loadTherapists();
       };
     });
   }
 
-  /* add therapist form */
+  /* ── add therapist form ─────────────────────────────────── */
   $('#therapist-form').onsubmit = async e => {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
-    const file = fd.get('photo');
-    if (!file || !file.size) {
-      $('#therapist-form-message').textContent = 'Please choose a profile photo.';
+    const files = Array.from(fd.getAll('photos')).filter(f => f && f.size);
+    if (!files.length) {
+      $('#therapist-form-message').textContent = 'Please choose at least one profile photo.';
       return;
     }
     if (Number(fd.get('age')) < 18) {
       $('#therapist-form-message').textContent = 'Therapists must be at least 18.';
       return;
     }
-    const path = `therapists/${crypto.randomUUID()}.${file.name.split('.').pop()}`;
-    $('#therapist-form-message').textContent = 'Uploading photo…';
-    const { error: uploadError } = await client.storage
-      .from('therapist-photos')
-      .upload(path, file, { upsert: true, contentType: file.type });
-    if (uploadError) {
-      $('#therapist-form-message').textContent = uploadError.message;
-      return;
+    $('#therapist-form-message').textContent = `Uploading ${files.length} photo(s)…`;
+    try {
+      const urls = await Promise.all(files.map(f => uploadFile(f, null)));
+      const row = {
+        display_name: fd.get('display_name'),
+        age: Number(fd.get('age')),
+        phone: fd.get('phone'),
+        experience: fd.get('experience'),
+        specialities: fd.get('specialities'),
+        regions: fd.get('regions'),
+        service_type: fd.get('service_type'),
+        photo_url: urls[0],
+        photos: urls,
+        active: false,
+      };
+      const { error } = await client.from('therapists').insert(row);
+      $('#therapist-form-message').textContent = error
+        ? error.message
+        : 'Profile created as inactive. Activate it after review.';
+      if (!error) { form.reset(); loadTherapists(); }
+    } catch (err) {
+      $('#therapist-form-message').textContent = err.message;
     }
-    const { data: urlData } = client.storage.from('therapist-photos').getPublicUrl(path);
-    const row = {
-      display_name: fd.get('display_name'),
-      age: Number(fd.get('age')),
-      phone: fd.get('phone'),
-      experience: fd.get('experience'),
-      specialities: fd.get('specialities'),
-      regions: fd.get('regions'),
-      service_type: fd.get('service_type'),
-      photo_url: urlData.publicUrl,
-      active: false,
-    };
-    const { error } = await client.from('therapists').insert(row);
-    $('#therapist-form-message').textContent = error
-      ? error.message
-      : 'Profile created as inactive. Activate it after review.';
-    if (!error) { form.reset(); loadTherapists(); }
   };
 
   loadTherapists();

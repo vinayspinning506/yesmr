@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YESMR | Booking Requests</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+
+<nav class="admin-nav">
+  <a href="admin.html" class="admin-back">← Dashboard</a>
+  <span class="admin-nav-title">📋 Booking Requests</span>
+  <button id="sign-out" class="text-btn">Sign out ↗</button>
+</nav>
+
+<main class="section admin">
+  <section class="admin-panel span-all">
+    <h2>Booking Requests</h2>
+    <p class="fine">Changing a status also opens WhatsApp with a ready-to-send customer update. You must press Send in WhatsApp.</p>
+    <div id="bookings"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin-shared.js"></script>
+<script>
+(async () => {
+  if (!(await requireAuth())) return;
+
+  async function loadBookings() {
+    const { data, error } = await client
+      .from('bookings')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    $('#bookings').innerHTML = error
+      ? esc(error.message)
+      : (data || []).map(b => `
+        <article class="admin-record">
+          <div class="record-head">
+            <b>${esc(b.customer_name)} · ${esc(b.service)}</b>
+            <span class="status-pill">${esc(b.status)}</span>
+          </div>
+          <p>${esc(b.city)} · ${esc(b.preferred_date)} ${esc(b.preferred_time)} · ${esc(b.phone)}</p>
+          <p>${esc(b.full_address)} · Landmark: ${esc(b.landmark)}</p>
+          <p>Total ₹${money(b.estimated_total)} · Advance ₹${b.advance_due}</p>
+          <div class="record-actions">
+            <select data-status-booking="${b.id}">
+              ${['Pending','Approved – Awaiting Advance','Confirmed','Completed','Rejected / Cancelled']
+                .map(s => `<option ${s === b.status ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+            <button class="btn small-btn" data-save-booking="${b.id}">SAVE &amp; OPEN WHATSAPP</button>
+          </div>
+        </article>`).join('') || 'No bookings yet.';
+
+    document.querySelectorAll('[data-save-booking]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.dataset.saveBooking;
+        const select = document.querySelector(`[data-status-booking="${id}"]`);
+        const status = select.value;
+        const b = data.find(x => x.id === id);
+        if (!b) return;
+
+        const tab = window.open('about:blank', '_blank');
+        btn.disabled = true;
+        const { error: saveError } = await client
+          .from('bookings')
+          .update({ status })
+          .eq('id', id);
+        btn.disabled = false;
+
+        if (saveError) {
+          if (tab) tab.close();
+          alert('Could not update booking: ' + saveError.message);
+          return;
+        }
+
+        const msg = `Hello ${b.customer_name},\n\n${statusText[status] || 'Your booking status has been updated.'}\n\nBooking ID: ${b.id}\nService: ${b.service} (${b.duration_minutes} minutes)\nDate/time: ${b.preferred_date} ${String(b.preferred_time).slice(0, 5)}\nEstimated total: ₹${b.estimated_total}\nAdvance: ₹${b.advance_due}\n\nYESMR Massage & Wellness\n+91 7747837757`;
+        const url = wa(b.phone, msg);
+        if (tab) tab.location = url; else window.location.href = url;
+        await loadBookings();
+      };
+    });
+  }
+
+  loadBookings();
+  if (client) {
+    client.channel('bookings-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => loadBookings())
+      .subscribe();
+  }
+})();
+</script>
+</body>
+</html>

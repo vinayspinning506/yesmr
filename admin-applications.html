@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YESMR | Masseur Applications</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+
+<nav class="admin-nav">
+  <a href="admin.html" class="admin-back">← Dashboard</a>
+  <span class="admin-nav-title">👥 Masseur Applications</span>
+  <button id="sign-out" class="text-btn">Sign out ↗</button>
+</nav>
+
+<main class="section admin">
+  <section class="admin-panel span-all">
+    <h2>Masseur Applications</h2>
+    <p class="fine">Applicant photos are private and visible here to the owner only. Saving Approved or Rejected opens a prefilled WhatsApp message to the applicant; press Send in WhatsApp to deliver it.</p>
+    <div id="applications"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin-shared.js"></script>
+<script>
+(async () => {
+  if (!(await requireAuth())) return;
+
+  async function loadApps() {
+    const { data, error } = await client
+      .from('masseur_applications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (error) { $('#applications').textContent = error.message; return; }
+
+    const cards = await Promise.all((data || []).map(async a => {
+      let photo = '';
+      if (a.photo_path) {
+        const { data: signed } = await client.storage
+          .from('application-photos')
+          .createSignedUrl(a.photo_path, 3600);
+        if (signed?.signedUrl)
+          photo = `<img class="applicant-photo" src="${signed.signedUrl}" alt="Applicant photo">`;
+      }
+      return `
+        <article class="admin-record applicant-record">
+          ${photo}
+          <div class="applicant-info">
+            <b>${esc(a.full_name)} · ${a.age} · ${esc(a.city)}, ${esc(a.state)}</b>
+            <p>${esc(a.experience_level)} · ${esc(a.specialities)} · ${esc(a.service_regions)}</p>
+            <p>${esc(a.phone)} · ${esc(a.status)}</p>
+            ${a.intro ? `<p>${esc(a.intro)}</p>` : ''}
+            <div class="record-actions">
+              <select data-app-status="${a.id}">
+                ${['Pending','Approved','Rejected'].map(s =>
+                  `<option ${s === a.status ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+              <button class="text-btn" data-save-app="${a.id}">SAVE STATUS &amp; OPEN WHATSAPP</button>
+              <button class="text-btn" data-promote-app="${a.id}">Add as therapist</button>
+            </div>
+          </div>
+        </article>`;
+    }));
+
+    $('#applications').innerHTML = cards.join('') || 'No applications yet.';
+
+    /* save status + WhatsApp */
+    document.querySelectorAll('[data-save-app]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.dataset.saveApp;
+        const status = document.querySelector(`[data-app-status="${id}"]`).value;
+        const a = data.find(x => x.id === id);
+        if (!a) return;
+
+        const tab = window.open('about:blank', '_blank');
+        btn.disabled = true;
+        const { error } = await client
+          .from('masseur_applications')
+          .update({ status })
+          .eq('id', id);
+        btn.disabled = false;
+        if (error) { if (tab) tab.close(); alert('Could not update application: ' + error.message); return; }
+
+        const message = status === 'Approved'
+          ? `Hello ${a.full_name},\n\nYour application to join YESMR Massage & Wellness has been approved. Our team will contact you with the next steps.\n\nThank you,\nYESMR Massage & Wellness`
+          : status === 'Rejected'
+          ? `Hello ${a.full_name},\n\nThank you for applying to YESMR Massage & Wellness. Unfortunately, we are unable to proceed with your application at this time.\n\nRegards,\nYESMR Massage & Wellness`
+          : `Hello ${a.full_name}, your YESMR application status is now ${status}.`;
+
+        if (a.phone) {
+          const url = wa(a.phone, message);
+          if (tab) tab.location = url; else window.location.href = url;
+        } else if (tab) tab.close();
+        await loadApps();
+      };
+    });
+
+    /* promote to therapist */
+    document.querySelectorAll('[data-promote-app]').forEach(btn => {
+      btn.onclick = async () => {
+        const a = data.find(x => x.id === btn.dataset.promoteApp);
+        if (!a) return;
+        const row = {
+          display_name: a.full_name,
+          age: a.age,
+          phone: a.phone,
+          experience: a.experience_level,
+          specialities: a.specialities,
+          regions: a.service_regions,
+          service_type: a.service_type || 'Doorstep',
+          photo_url: null,
+          active: false,
+        };
+        if (a.photo_path) {
+          const { data: blob, error: dlErr } = await client.storage
+            .from('application-photos')
+            .download(a.photo_path);
+          if (!dlErr && blob) {
+            const path = `therapists/${crypto.randomUUID()}.${(blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')}`;
+            const { error: upErr } = await client.storage
+              .from('therapist-photos')
+              .upload(path, blob, { upsert: true, contentType: blob.type });
+            if (!upErr) {
+              const { data: u } = client.storage.from('therapist-photos').getPublicUrl(path);
+              row.photo_url = u.publicUrl;
+            }
+          }
+        }
+        const { error } = await client.from('therapists').insert(row);
+        if (error) alert('Could not create profile: ' + error.message);
+        else {
+          await client.from('masseur_applications').update({ status: 'Approved' }).eq('id', a.id);
+          alert('Therapist profile created as inactive. Review and activate it in Therapist Profiles.');
+          loadApps();
+        }
+      };
+    });
+  }
+
+  loadApps();
+  if (client) {
+    client.channel('apps-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'masseur_applications' }, () => loadApps())
+      .subscribe();
+  }
+})();
+</script>
+</body>
+</html>

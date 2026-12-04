@@ -1,2 +1,129 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>YESMR | Owner Dashboard</title><link rel="stylesheet" href="styles.css"></head><body class="admin-page"><header class="nav"><a class="brand" href="index.html"><img src="assets/yesmr-logo.png" alt=""><span>YESMR<small>OWNER PORTAL</small></span></a><a class="nav-cta" href="index.html">VIEW WEBSITE</a></header><main class="section admin"><div class="section-head"><p class="eyebrow">PRIVATE OWNER ACCESS</p><h1>Control Centre</h1><p>Bookings, therapist applications, photos and public profiles — all in one place.</p></div><div id="auth-panel" class="admin-panel auth-card"><label>Owner email<input id="email" type="email" value="yesmradmin@gmail.com"></label><button id="send-link" class="btn">SEND SECURE SIGN-IN LINK</button><p id="auth-message" aria-live="polite"></p></div><div id="dashboard" hidden><div class="dashboard-top"><div><p class="eyebrow">YESMR MANAGEMENT</p><h2>Welcome back</h2></div><button id="sign-out" class="text-btn">Sign out ↗</button></div><div class="admin-grid"><section class="admin-panel span-all"><h2>Booking requests</h2><p class="fine">Changing a status also opens WhatsApp with a ready-to-send customer update. You must press Send in WhatsApp.</p><div id="bookings"></div></section><section class="admin-panel span-all"><h2>Masseur applications</h2><p class="fine">Applicant photos are private and visible here to the owner only. Saving Approved or Rejected opens a prefilled WhatsApp message to the applicant; press Send in WhatsApp to deliver it.</p><div id="applications"></div></section><section class="admin-panel span-all"><h2>Manage service catalogue</h2><p class="fine">Add, edit, price, and activate/deactivate services. Select “Body Scrub & Polishing” in Category to manage body-care services. Public pages and booking form read active services from this catalogue.</p><p class="fine"><b>Default body-care prices:</b> Full Body Scrub ₹1,499 / 60 min · Coffee Body Scrub ₹1,699 / 60 min · Sea Salt Body Scrub ₹1,699 / 60 min · Full Body Polishing ₹2,499 / 60 min or ₹2,999 / 90 min · Back Scrub ₹999 / 30 min. Edit any price below after selecting a service.</p><form id="service-admin-form" class="admin-form"><input type="hidden" name="id"><label>Service name<input name="name" required></label><label>Category<select name="category"><option>Massage Therapy</option><option>Body Scrub & Polishing</option><option>Fitness & Nutrition</option><option>Combo Packages</option></select></label><label>Description<input name="description"></label><label>Pricing mode<select name="pricing_mode"><option value="fixed">Fixed price</option><option value="enquiry">WhatsApp enquiry</option></select></label><label>30 min price (₹)<input name="p30" type="number" min="0"></label><label>60 min price (₹)<input name="p60" type="number" min="0"></label><label>90 min price (₹)<input name="p90" type="number" min="0"></label><label class="wide">Service photo (upload / replace)<input name="service_photo" type="file" accept="image/png,image/jpeg,image/webp"></label><div id="service-photo-current" class="wide fine">Choose a photo when creating a service, or choose a new one to replace its photo.</div><button class="btn" type="submit">SAVE SERVICE</button><button class="text-btn" type="reset">CLEAR</button></form><div id="services-admin"></div></section>
-<section class="admin-panel span-all"><h2>Manage service locations</h2><p class="fine">Add a location, edit its name, activate/deactivate it, or remove it. Only active locations appear in the customer booking form.</p><form id="city-admin-form" class="admin-form"><label>City name<input name="name" required></label><button class="btn" type="submit">ADD CITY</button></form><div id="cities-admin"></div></section><section class="admin-panel span-all"><h2>Add a therapist profile</h2><form id="therapist-form" class="admin-form"><label>Display name<input name="display_name" required></label><label>Age<input name="age" type="number" min="18" required></label><label>WhatsApp number<input name="phone" type="tel" placeholder="91XXXXXXXXXX"></label><label>Experience<input name="experience" placeholder="e.g. 3 years"></label><label>Specialities<input name="specialities" placeholder="Massage, acupressure"></label><label>Public service regions<input name="regions" placeholder="e.g. North Delhi" required></label><label>Service type<select name="service_type"><option>Doorstep</option><option>Private room</option><option>Both</option></select></label><label class="span-all">Therapist photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp" required></label><button class="btn span-all" type="submit">UPLOAD PHOTO & ADD PROFILE</button></form><div id="therapist-form-message" aria-live="polite"></div><div id="therapists-admin"></div></section></div></div></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="admin.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YESMR | Admin Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+
+<header class="nav">
+  <a class="brand" href="index.html">
+    <img src="assets/yesmr-logo.png" alt="">
+    <span>YESMR<small>ADMIN PORTAL</small></span>
+  </a>
+  <a class="nav-cta" href="index.html">VIEW WEBSITE</a>
+</header>
+
+<main class="section admin">
+
+  <!-- Auth panel -->
+  <div id="auth-panel" class="admin-panel auth-card">
+    <p class="eyebrow">PRIVATE OWNER ACCESS</p>
+    <h2 style="font:28px 'Playfair Display';color:var(--gold2);margin:8px 0 18px">Sign In</h2>
+    <label>Owner email
+      <input id="email" type="email" value="yesmradmin@gmail.com">
+    </label>
+    <button id="send-link" class="btn" style="margin-top:14px;width:100%">SEND SECURE SIGN-IN LINK</button>
+    <p id="auth-message" aria-live="polite" style="margin-top:12px;color:var(--gold2)"></p>
+  </div>
+
+  <!-- Dashboard (shown after auth) -->
+  <div id="dashboard" hidden>
+
+    <!-- Welcome bar -->
+    <div class="dashboard-top">
+      <div>
+        <p class="eyebrow">YESMR MANAGEMENT</p>
+        <h2>Admin Dashboard</h2>
+        <p class="muted" style="margin:4px 0 0">Welcome, Admin</p>
+      </div>
+      <button id="sign-out" class="text-btn">Sign out ↗</button>
+    </div>
+
+    <!-- Counter cards -->
+    <div class="counter-row">
+      <div class="counter-card">
+        <span class="counter-icon">📋</span>
+        <span class="counter-number" id="cnt-bookings">–</span>
+        <span class="counter-label">Bookings</span>
+      </div>
+      <div class="counter-card">
+        <span class="counter-icon">👥</span>
+        <span class="counter-number" id="cnt-applications">–</span>
+        <span class="counter-label">Applications</span>
+      </div>
+      <div class="counter-card">
+        <span class="counter-icon">🧑‍⚕️</span>
+        <span class="counter-number" id="cnt-therapists">–</span>
+        <span class="counter-label">Active Therapists</span>
+      </div>
+      <div class="counter-card">
+        <span class="counter-icon">🗂️</span>
+        <span class="counter-number" id="cnt-services">–</span>
+        <span class="counter-label">Active Services</span>
+      </div>
+    </div>
+
+    <!-- Feature tiles -->
+    <div class="admin-hub">
+      <a href="admin-bookings.html" class="feature-tile">
+        <span class="ft-icon">📋</span>
+        <div class="ft-body">
+          <span class="ft-title">Booking Requests</span>
+          <span class="ft-desc">View, update status, and message customers via WhatsApp</span>
+        </div>
+        <span class="ft-arrow">→</span>
+      </a>
+      <a href="admin-applications.html" class="feature-tile">
+        <span class="ft-icon">👥</span>
+        <div class="ft-body">
+          <span class="ft-title">Masseur Applications</span>
+          <span class="ft-desc">Review applicants, approve or reject, promote to therapist</span>
+        </div>
+        <span class="ft-arrow">→</span>
+      </a>
+      <a href="admin-services.html" class="feature-tile">
+        <span class="ft-icon">🗂️</span>
+        <div class="ft-body">
+          <span class="ft-title">Manage Service Catalogue</span>
+          <span class="ft-desc">Add, edit, price and control active services</span>
+        </div>
+        <span class="ft-arrow">→</span>
+      </a>
+      <a href="admin-locations.html" class="feature-tile">
+        <span class="ft-icon">📍</span>
+        <div class="ft-body">
+          <span class="ft-title">Manage Service Locations</span>
+          <span class="ft-desc">Add or remove cities available in the booking form</span>
+        </div>
+        <span class="ft-arrow">→</span>
+      </a>
+      <a href="admin-therapists.html" class="feature-tile">
+        <span class="ft-icon">🧑‍⚕️</span>
+        <div class="ft-body">
+          <span class="ft-title">Therapist Profiles</span>
+          <span class="ft-desc">Create profiles, upload photos, activate or deactivate</span>
+        </div>
+        <span class="ft-arrow">→</span>
+      </a>
+      <a href="admin-insights.html" class="feature-tile">
+        <span class="ft-icon">📊</span>
+        <div class="ft-body">
+          <span class="ft-title">Insights &amp; Analytics</span>
+          <span class="ft-desc">Booking stats, top cities, top services, recent activity</span>
+        </div>
+        <span class="ft-arrow">→</span>
+      </a>
+    </div>
+
+  </div><!-- /dashboard -->
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin-shared.js"></script>
+<script src="admin-hub.js"></script>
+</body>
+</html>

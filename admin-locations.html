@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YESMR | Service Locations</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+
+<nav class="admin-nav">
+  <a href="admin.html" class="admin-back">← Dashboard</a>
+  <span class="admin-nav-title">📍 Service Locations</span>
+  <button id="sign-out" class="text-btn">Sign out ↗</button>
+</nav>
+
+<main class="section admin">
+  <section class="admin-panel span-all">
+    <h2>Manage Service Locations</h2>
+    <p class="fine">Add a location, edit its name, activate/deactivate it, or remove it. Only active locations appear in the customer booking form.</p>
+
+    <form id="city-admin-form" class="admin-form">
+      <label>City name<input name="name" required></label>
+      <button class="btn" type="submit">ADD CITY</button>
+    </form>
+
+    <div id="cities-admin"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin-shared.js"></script>
+<script>
+(async () => {
+  if (!(await requireAuth())) return;
+
+  async function loadCitiesAdmin() {
+    const { data, error } = await client
+      .from('service_cities')
+      .select('*')
+      .order('name');
+
+    $('#cities-admin').innerHTML = error
+      ? esc(error.message)
+      : (data || []).map(c => `
+        <article class="admin-record">
+          <b>${esc(c.name)}</b> · ${c.active ? 'Active' : 'Inactive'}
+          <div class="record-actions">
+            <button class="text-btn" data-edit-city="${c.id}">Edit name</button>
+            <button class="text-btn" data-toggle-city="${c.id}" data-active="${!c.active}">${c.active ? 'Deactivate' : 'Activate'}</button>
+            <button class="text-btn" data-delete-city="${c.id}">Remove</button>
+          </div>
+        </article>`).join('') || 'No cities configured.';
+
+    document.querySelectorAll('[data-edit-city]').forEach(b => {
+      b.onclick = async () => {
+        const city = data.find(x => x.id === b.dataset.editCity);
+        if (!city) return;
+        const name = prompt('Edit service location name:', city.name);
+        if (name === null || !name.trim()) return;
+        const { error } = await client
+          .from('service_cities')
+          .update({ name: name.trim() })
+          .eq('id', city.id);
+        if (error) alert(error.message);
+        loadCitiesAdmin();
+      };
+    });
+
+    document.querySelectorAll('[data-toggle-city]').forEach(b => {
+      b.onclick = async () => {
+        const { error } = await client
+          .from('service_cities')
+          .update({ active: b.dataset.active === 'true' })
+          .eq('id', b.dataset.toggleCity);
+        if (error) alert(error.message);
+        loadCitiesAdmin();
+      };
+    });
+
+    document.querySelectorAll('[data-delete-city]').forEach(b => {
+      b.onclick = async () => {
+        if (confirm('Remove this city?')) {
+          const { error } = await client
+            .from('service_cities')
+            .delete()
+            .eq('id', b.dataset.deleteCity);
+          if (error) alert(error.message);
+          loadCitiesAdmin();
+        }
+      };
+    });
+  }
+
+  $('#city-admin-form').onsubmit = async e => {
+    e.preventDefault();
+    const name = new FormData(e.currentTarget).get('name').trim();
+    const { error } = await client
+      .from('service_cities')
+      .insert({ name, active: true });
+    if (error) alert(error.message);
+    else { e.currentTarget.reset(); loadCitiesAdmin(); }
+  };
+
+  loadCitiesAdmin();
+})();
+</script>
+</body>
+</html>

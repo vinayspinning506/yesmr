@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YESMR | Insights &amp; Analytics</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+
+<nav class="admin-nav">
+  <a href="admin.html" class="admin-back">← Dashboard</a>
+  <span class="admin-nav-title">📊 Insights &amp; Analytics</span>
+  <button id="sign-out" class="text-btn">Sign out ↗</button>
+</nav>
+
+<main class="section admin">
+
+  <!-- Summary counters (large) -->
+  <div class="counter-row counter-row--lg">
+    <div class="counter-card counter-card--lg">
+      <span class="counter-icon">📋</span>
+      <span class="counter-number" id="cnt-bookings">–</span>
+      <span class="counter-label">Total Bookings</span>
+    </div>
+    <div class="counter-card counter-card--lg">
+      <span class="counter-icon">👥</span>
+      <span class="counter-number" id="cnt-applications">–</span>
+      <span class="counter-label">Total Applications</span>
+    </div>
+    <div class="counter-card counter-card--lg">
+      <span class="counter-icon">🧑‍⚕️</span>
+      <span class="counter-number" id="cnt-therapists">–</span>
+      <span class="counter-label">Active Therapists</span>
+    </div>
+    <div class="counter-card counter-card--lg">
+      <span class="counter-icon">🗂️</span>
+      <span class="counter-number" id="cnt-services">–</span>
+      <span class="counter-label">Active Services</span>
+    </div>
+  </div>
+
+  <!-- Status breakdown -->
+  <section class="admin-panel span-all">
+    <h2>Booking Status Breakdown</h2>
+    <div id="status-breakdown"><p class="muted">Loading…</p></div>
+  </section>
+
+  <!-- Top cities -->
+  <div class="insights-grid">
+    <section class="admin-panel">
+      <h2>Top Cities by Bookings</h2>
+      <div id="top-cities"><p class="muted">Loading…</p></div>
+    </section>
+
+    <!-- Top services -->
+    <section class="admin-panel">
+      <h2>Top Services by Bookings</h2>
+      <div id="top-services"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+
+  <!-- Recent bookings -->
+  <section class="admin-panel span-all">
+    <h2>Recent Bookings (Last 10)</h2>
+    <div id="recent-bookings"><p class="muted">Loading…</p></div>
+  </section>
+
+  <!-- GA placeholder -->
+  <section class="admin-panel span-all" style="text-align:center;padding:30px">
+    <p style="font-size:16px;color:var(--gold2);margin:0 0 8px">📈 Visitor Analytics</p>
+    <p class="fine" style="max-width:580px;margin:0 auto">For detailed visitor analytics (traffic sources, devices, geography), connect <b>Google Analytics</b>. Add your GA Measurement ID (e.g. <code style="color:var(--gold)">G-XXXXXXXXXX</code>) to your site's <code>&lt;head&gt;</code> tag.</p>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin-shared.js"></script>
+<script>
+(async () => {
+  if (!(await requireAuth())) return;
+
+  /* ── Counters ─────────────────────────────────────────────────── */
+  const [b, a, t, s] = await Promise.all([
+    client.from('bookings').select('id', { count: 'exact', head: true }),
+    client.from('masseur_applications').select('id', { count: 'exact', head: true }),
+    client.from('therapists').select('id', { count: 'exact', head: true }).eq('active', true),
+    client.from('services').select('id', { count: 'exact', head: true }).eq('active', true),
+  ]);
+  document.getElementById('cnt-bookings').textContent = b.count ?? 0;
+  document.getElementById('cnt-applications').textContent = a.count ?? 0;
+  document.getElementById('cnt-therapists').textContent = t.count ?? 0;
+  document.getElementById('cnt-services').textContent = s.count ?? 0;
+
+  /* ── Status breakdown ─────────────────────────────────────────── */
+  const { data: allBookings } = await client
+    .from('bookings')
+    .select('status, city, service, customer_name, preferred_date, preferred_time, created_at')
+    .order('created_at', { ascending: false });
+
+  const statusCounts = {};
+  (allBookings || []).forEach(bk => {
+    statusCounts[bk.status] = (statusCounts[bk.status] || 0) + 1;
+  });
+  const statusOrder = ['Pending', 'Approved – Awaiting Advance', 'Confirmed', 'Completed', 'Rejected / Cancelled'];
+  $('#status-breakdown').innerHTML = statusOrder.map(st => {
+    const cnt = statusCounts[st] || 0;
+    return `<div class="insight-bar">
+      <span class="insight-bar-label">${esc(st)}</span>
+      <span class="insight-bar-value">${cnt}</span>
+    </div>`;
+  }).join('');
+
+  /* ── Top cities ───────────────────────────────────────────────── */
+  const cityCounts = {};
+  (allBookings || []).forEach(bk => {
+    if (bk.city) cityCounts[bk.city] = (cityCounts[bk.city] || 0) + 1;
+  });
+  const topCities = Object.entries(cityCounts)
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, 10);
+  $('#top-cities').innerHTML = topCities.length
+    ? topCities.map(([city, cnt], i) =>
+        `<div class="insight-bar">
+          <span class="insight-bar-label">${i + 1}. ${esc(city)}</span>
+          <span class="insight-bar-value">${cnt}</span>
+        </div>`).join('')
+    : '<p class="muted">No booking data yet.</p>';
+
+  /* ── Top services ─────────────────────────────────────────────── */
+  const svcCounts = {};
+  (allBookings || []).forEach(bk => {
+    if (bk.service) svcCounts[bk.service] = (svcCounts[bk.service] || 0) + 1;
+  });
+  const topSvcs = Object.entries(svcCounts)
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, 10);
+  $('#top-services').innerHTML = topSvcs.length
+    ? topSvcs.map(([svc, cnt], i) =>
+        `<div class="insight-bar">
+          <span class="insight-bar-label">${i + 1}. ${esc(svc)}</span>
+          <span class="insight-bar-value">${cnt}</span>
+        </div>`).join('')
+    : '<p class="muted">No booking data yet.</p>';
+
+  /* ── Recent bookings ──────────────────────────────────────────── */
+  const recent = (allBookings || []).slice(0, 10);
+  $('#recent-bookings').innerHTML = recent.length
+    ? recent.map(bk => `
+      <div class="admin-record" style="padding:10px 0">
+        <b>${esc(bk.customer_name)}</b> · ${esc(bk.service)} · ${esc(bk.city)}
+        <span class="status-pill" style="margin-left:8px">${esc(bk.status)}</span>
+        <br><span class="muted">${esc(bk.preferred_date)} ${esc(bk.preferred_time)}</span>
+      </div>`).join('')
+    : '<p class="muted">No bookings yet.</p>';
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YESMR | Therapist Profiles</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+
+<nav class="admin-nav">
+  <a href="admin.html" class="admin-back">← Dashboard</a>
+  <span class="admin-nav-title">🧑‍⚕️ Therapist Profiles</span>
+  <button id="sign-out" class="text-btn">Sign out ↗</button>
+</nav>
+
+<main class="section admin">
+
+  <!-- Add therapist form -->
+  <section class="admin-panel span-all">
+    <h2>Add a Therapist Profile</h2>
+    <form id="therapist-form" class="admin-form">
+      <label>Display name<input name="display_name" required></label>
+      <label>Age<input name="age" type="number" min="18" required></label>
+      <label>WhatsApp number<input name="phone" type="tel" placeholder="91XXXXXXXXXX"></label>
+      <label>Experience<input name="experience" placeholder="e.g. 3 years"></label>
+      <label>Specialities<input name="specialities" placeholder="Massage, acupressure"></label>
+      <label>Public service regions<input name="regions" placeholder="e.g. North Delhi" required></label>
+      <label>Service type
+        <select name="service_type">
+          <option>Doorstep</option>
+          <option>Private room</option>
+          <option>Both</option>
+        </select>
+      </label>
+      <label class="span-all">Therapist photo
+        <input name="photo" type="file" accept="image/png,image/jpeg,image/webp" required>
+      </label>
+      <button class="btn span-all" type="submit">UPLOAD PHOTO &amp; ADD PROFILE</button>
+    </form>
+    <div id="therapist-form-message" aria-live="polite" style="margin-top:10px;color:var(--gold2)"></div>
+  </section>
+
+  <!-- Therapist list -->
+  <section class="admin-panel span-all">
+    <h2>Therapist List</h2>
+    <div id="therapists-admin"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin-shared.js"></script>
+<script>
+(async () => {
+  if (!(await requireAuth())) return;
+
+  async function loadTherapists() {
+    const { data, error } = await client
+      .from('therapists')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    $('#therapists-admin').innerHTML = error
+      ? esc(error.message)
+      : (data || []).map(t => `
+        <article class="admin-record therapist-admin-record">
+          ${t.photo_url
+            ? `<img class="admin-thumb" src="${esc(t.photo_url)}" alt="">`
+            : '<div class="admin-thumb photo-placeholder">NO PHOTO</div>'}
+          <div>
+            <b>${esc(t.display_name)}</b>
+            <p>${esc(t.regions)} · ${esc(t.service_type)} · ${t.active ? 'Active' : 'Inactive'}</p>
+            <label class="photo-replace">Replace photo
+              <input type="file" accept="image/*" data-replace-photo="${t.id}">
+            </label>
+            <button class="text-btn" data-toggle-therapist="${t.id}" data-active="${!t.active}">${t.active ? 'Deactivate' : 'Activate'}</button>
+            <button class="text-btn" data-delete-therapist="${t.id}">Delete</button>
+          </div>
+        </article>`).join('') || 'No profiles yet.';
+
+    /* toggle active */
+    document.querySelectorAll('[data-toggle-therapist]').forEach(b => {
+      b.onclick = async () => {
+        const activating = b.dataset.active === 'true';
+        const tab = activating ? window.open('about:blank', '_blank') : null;
+        const { error } = await client
+          .from('therapists')
+          .update({ active: activating })
+          .eq('id', b.dataset.toggleTherapist);
+        if (error) { if (tab) tab.close(); alert(error.message); }
+        else if (activating) {
+          const t = (await client.from('therapists').select('*').eq('id', b.dataset.toggleTherapist).single()).data;
+          if (t?.phone) {
+            const msg = `Hello ${t.display_name}, your YESMR therapist profile is now active. Your profile is now visible on the YESMR website. Welcome aboard!`;
+            if (tab) tab.location = wa(t.phone, msg); else window.location.href = wa(t.phone, msg);
+          } else if (tab) tab.close();
+        }
+        loadTherapists();
+      };
+    });
+
+    /* delete */
+    document.querySelectorAll('[data-delete-therapist]').forEach(b => {
+      b.onclick = async () => {
+        if (confirm('Delete this profile?')) {
+          await client.from('therapists').delete().eq('id', b.dataset.deleteTherapist);
+          loadTherapists();
+        }
+      };
+    });
+
+    /* replace photo */
+    document.querySelectorAll('[data-replace-photo]').forEach(input => {
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file) return;
+        const path = `therapists/${input.dataset.replacePhoto}/${crypto.randomUUID()}.${file.name.split('.').pop()}`;
+        const { error: upErr } = await client.storage
+          .from('therapist-photos')
+          .upload(path, file, { upsert: true, contentType: file.type });
+        if (upErr) { alert(upErr.message); return; }
+        const { data: u } = client.storage.from('therapist-photos').getPublicUrl(path);
+        const { error } = await client
+          .from('therapists')
+          .update({ photo_url: u.publicUrl })
+          .eq('id', input.dataset.replacePhoto);
+        if (error) alert(error.message);
+        loadTherapists();
+      };
+    });
+  }
+
+  /* add therapist form */
+  $('#therapist-form').onsubmit = async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const file = fd.get('photo');
+    if (!file || !file.size) {
+      $('#therapist-form-message').textContent = 'Please choose a profile photo.';
+      return;
+    }
+    if (Number(fd.get('age')) < 18) {
+      $('#therapist-form-message').textContent = 'Therapists must be at least 18.';
+      return;
+    }
+    const path = `therapists/${crypto.randomUUID()}.${file.name.split('.').pop()}`;
+    $('#therapist-form-message').textContent = 'Uploading photo…';
+    const { error: uploadError } = await client.storage
+      .from('therapist-photos')
+      .upload(path, file, { upsert: true, contentType: file.type });
+    if (uploadError) {
+      $('#therapist-form-message').textContent = uploadError.message;
+      return;
+    }
+    const { data: urlData } = client.storage.from('therapist-photos').getPublicUrl(path);
+    const row = {
+      display_name: fd.get('display_name'),
+      age: Number(fd.get('age')),
+      phone: fd.get('phone'),
+      experience: fd.get('experience'),
+      specialities: fd.get('specialities'),
+      regions: fd.get('regions'),
+      service_type: fd.get('service_type'),
+      photo_url: urlData.publicUrl,
+      active: false,
+    };
+    const { error } = await client.from('therapists').insert(row);
+    $('#therapist-form-message').textContent = error
+      ? error.message
+      : 'Profile created as inactive. Activate it after review.';
+    if (!error) { form.reset(); loadTherapists(); }
+  };
+
+  loadTherapists();
+})();
+</script>
+</body>
+</html>
